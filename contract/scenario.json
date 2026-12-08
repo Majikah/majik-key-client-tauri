@@ -49,7 +49,11 @@
             "meta": {
               "notes": "n"
             },
-            "language": "en"
+            "language": "en",
+            "keys": [
+              "pq:ml-kem-1024",
+              "pq:ml-dsa-65"
+            ]
           }
         ]
       },
@@ -244,7 +248,10 @@
             "backup": "$backup",
             "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
             "newPassphrase": "correct horse battery staple",
-            "id": "$id"
+            "id": "$id",
+            "keys": [
+              "pq:ml-dsa-65"
+            ]
           }
         ]
       },
@@ -344,7 +351,11 @@
           {
             "backup": "$backup",
             "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-            "passphrase": "a completely different passphrase"
+            "passphrase": "a completely different passphrase",
+            "keys": [
+              "pq:ml-kem-1024",
+              "pq:ml-dsa-65"
+            ]
           }
         ]
       },
@@ -370,7 +381,11 @@
             "backup": "$backup",
             "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
             "passphrase": "a completely different passphrase",
-            "label": "Replaced"
+            "label": "Replaced",
+            "keys": [
+              "pq:ml-kem-1024",
+              "pq:ml-dsa-65"
+            ]
           }
         ]
       },
