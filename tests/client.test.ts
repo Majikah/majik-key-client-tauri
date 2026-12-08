@@ -79,6 +79,82 @@ describe("mutations refresh the read-model before resolving", () => {
   });
 });
 
+describe("crypto-agile registry and encrypted MJKKEY accounts", () => {
+  it("passes optional registry algorithms through create, import and replacement", async () => {
+    const t = new FakeTransport();
+    const c = await open(t);
+    const keys = ["pq:ml-kem-1024", "pq:ml-dsa-65"];
+    const create = { mnemonic: "m", passphrase: "p", keys };
+    t.handlers["create_account"] = () => ({ id: "a", fingerprint: "a", backup: "bk" });
+    await c.createAccount(create);
+    expect(t.calls.find((x) => x.cmd === "create_account")?.args).toEqual({ args: create });
+
+    const backup = { backup: "bk", mnemonic: "m", passphrase: "p", keys };
+    t.handlers["import_account_from_mnemonic_backup"] = () => ({ id: "a", fingerprint: "a" });
+    await c.importAccountFromMnemonicBackup(backup);
+    expect(t.calls.find((x) => x.cmd === "import_account_from_mnemonic_backup")?.args).toEqual({ args: backup });
+
+    const replacement = { ...backup, newPassphrase: "new", id: "a" };
+    t.handlers["replace_passphrase"] = () => "a";
+    await c.replacePassphrase(replacement);
+    expect(t.calls.find((x) => x.cmd === "replace_passphrase")?.args).toEqual({ args: replacement });
+  });
+
+  it("reads supported keys, public registry inventory and presence through dedicated commands", async () => {
+    const t = new FakeTransport();
+    const c = await open(t);
+    const inventory = [{
+      id: "pq:ml-dsa-65",
+      family: "pq",
+      purpose: "signature",
+      kind: "stored",
+      status: "stable",
+      publicKeyBase64: "cHVi",
+    }];
+    t.handlers["supported_key_ids"] = () => ["classic:ed25519", "pq:ml-dsa-65"];
+    t.handlers["list_account_keys"] = () => inventory;
+    t.handlers["has_account_key"] = () => true;
+    t.handlers["has_account_keys"] = () => true;
+
+    expect(await c.getSupportedKeyIds()).toEqual(["classic:ed25519", "pq:ml-dsa-65"]);
+    expect(await c.listAccountKeys("a")).toEqual(inventory);
+    expect(await c.hasAccountKey("a", "pq:ml-dsa-65")).toBe(true);
+    expect(await c.hasAccountKeys("a", ["classic:ed25519", "pq:ml-dsa-65"])).toBe(true);
+
+    expect(t.calls.find((x) => x.cmd === "list_account_keys")?.args).toEqual({ id: "a" });
+    expect(t.calls.find((x) => x.cmd === "has_account_key")?.args).toEqual({ id: "a", keyId: "pq:ml-dsa-65" });
+    expect(t.calls.find((x) => x.cmd === "has_account_keys")?.args).toEqual({
+      id: "a",
+      keyIds: ["classic:ed25519", "pq:ml-dsa-65"],
+    });
+  });
+
+  it("adds keys with proof inputs and exports/imports only encrypted MJKKEY bytes", async () => {
+    const t = new FakeTransport();
+    const c = await open(t);
+    const keyOptions = {
+      id: "a",
+      keyIds: ["pq:ml-kem-1024", "pq:ml-dsa-65"],
+      mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      passphrase: "correct horse battery staple",
+    };
+    t.handlers["add_account_keys"] = () => keyOptions.keyIds;
+    expect(await c.addAccountKeys(keyOptions)).toEqual(keyOptions.keyIds);
+    expect(t.calls.find((x) => x.cmd === "add_account_keys")?.args).toEqual({ args: keyOptions });
+
+    t.handlers["export_account_mjkkey"] = () => [1, 2, 3, 4];
+    expect(await c.exportAccountMJKKEY("a")).toEqual([1, 2, 3, 4]);
+    expect(t.calls.find((x) => x.cmd === "export_account_mjkkey")?.args).toEqual({ id: "a" });
+
+    t.handlers["import_account_mjkkey"] = () => ({ id: "b", fingerprint: "b" });
+    const imported = await c.importAccountMJKKEY(new Uint8Array([1, 2, 3]), { label: "Restored" });
+    expect(imported.id).toBe("b");
+    expect(t.calls.find((x) => x.cmd === "import_account_mjkkey")?.args).toEqual({
+      args: { input: [1, 2, 3], meta: { label: "Restored" } },
+    });
+  });
+});
+
 describe("events", () => {
   it("dispatches in order, each after the snapshot refresh", async () => {
     const t = new FakeTransport();

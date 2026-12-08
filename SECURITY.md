@@ -1,92 +1,44 @@
 # Security Policy
 
-Majik Key handles private key material for the Majikah ecosystem. We take reports of security issues seriously and appreciate the work of anyone who takes the time to responsibly disclose one.
+This package is a TypeScript command facade over a native Rust Majik Key client. It does not
+implement key derivation, encryption, decryption, or private-key storage. Those operations and
+the unlocked-key cache remain inside the Rust Tauri plugin.
 
-This document covers how to report a vulnerability, what's in and out of scope, and an honest summary of the library's current security architecture and known limitations.
+## Reporting a vulnerability
 
----
+Please do not open a public GitHub issue for security vulnerabilities. Report privately through
+[GitHub Private Vulnerability Reporting](https://github.com/Majikah/majik-key-client-tauri/security)
+or email [business@majikah.solutions](mailto:business@majikah.solutions) with `SECURITY` in the
+subject line.
 
-## Reporting a Vulnerability
+Include the affected package/plugin versions, impact, and reproducible steps. Do not include
+real mnemonics, passphrases, private keys, or unredacted MJKKEY files in a report.
 
-**Please do not open a public GitHub issue for security vulnerabilities.**
+## Security boundary
 
-Report privately via:
+- The facade sends user-entered mnemonics and passphrases to the trusted Rust plugin only as
+  operation inputs. JavaScript strings cannot be reliably zeroized; keep their lifetime short
+  and do not log or persist them.
+- Registry inventory returns algorithm identifiers, public metadata and public keys only.
+  The facade deliberately does not expose Rust keypair handles or plaintext private-key bytes.
+- MJKKEY import/export is the portable account-transfer mechanism. The returned file bytes
+  contain the encrypted account container; exporting locks and persists the source account,
+  while importing leaves the restored account locked.
+- Keystore JSON export returns encrypted-at-rest account records. Treat both those records and
+  MJKKEY containers as sensitive backup artifacts and protect them from unauthorized access.
+- Account locking is performed in Rust. Use `lockAccount` / `lockAllAccounts` according to
+  application policy and enable `lockOnDispose` where appropriate. The host should also lock
+  accounts during its own shutdown and security-sensitive lifecycle transitions.
+- Tauri capabilities and the host application's command permissions define which webviews may
+  invoke the native plugin. Grant only the commands needed by each application surface.
 
-1. **GitHub Private Vulnerability Reporting**  — [github.com/Majikah/majik-key-client-tauri/security](https://github.com/Majikah/majik-key-client-tauri/security)
-2. **Email** — [business@majikah.solutions](mailto:business@majikah.solutions), with `SECURITY` in the subject line
+## Limitations
 
-Please include:
-- A description of the issue and its potential impact
-- Steps to reproduce, or a minimal proof-of-concept
-- The affected version(s), and whether the issue is in this package or a dependency
-- Whether the issue is in the core cryptographic path
+This facade does not create an OS-level sandbox around Tauri commands. A compromised webview
+that is authorized to invoke a command can exercise that command with the host process's
+permissions. The JavaScript layer also cannot guarantee memory erasure of user-entered strings.
+The cryptographic primitives are implemented by the underlying Rust crates; this wrapper is
+not an independent cryptographic implementation or security audit.
 
-**This is a small, independently maintained project — response times are best-effort, not a contractual SLA.** In good faith, we aim to:
-
-| Stage                                   | Target                               |
-| --------------------------------------- | ------------------------------------ |
-| Initial acknowledgment                  | Within 5 business days               |
-| Preliminary assessment                  | Within 10 business days              |
-| Fix or mitigation, for confirmed issues | Best-effort, prioritized by severity |
-
-We will keep you informed as the report is triaged and credit reporters (if desired) once a fix ships, in line with the [Disclosure Policy](#disclosure-policy) below.
-
-
----
-
-## Supported Versions
-
-Majik Key is under active development. Until a formal LTS/support policy is published, please assume that **only the latest published version on npm** receives security fixes, and update accordingly. If you're running an older version and are unsure whether a known issue affects you, ask via the contact above.
-
----
-
-## Scope
-
-**In scope:**
-- The `@majikah/majik-key` package itself: key derivation, encryption/decryption logic, KDF implementation, serialization formats, and the public API surface.
-- Misuse-resistant design issues — e.g. an API that makes it easy to accidentally leak key material.
-
-**Out of scope (but still worth reporting responsibly if found):**
-- Vulnerabilities in upstream dependencies (`@scure/bip39`, `@noble/*`, `@stablelib/*`, `hash-wasm`, `ed2curve`, etc.) — please also report these upstream.
-- Vulnerabilities in the optional Web3 peer dependencies (`@scure/btc-signer`, `@solana/kit`).
-- Issues that require an already-compromised runtime (e.g. a malicious browser extension with full page access, or a rooted/jailbroken device with a compromised OS) to exploit. We're still interested in hearing about these, but they're a different risk class than a flaw in this library's own logic.
-- Social engineering, or vulnerabilities in downstream applications that misuse the API in ways the documentation explicitly warns against (see "Known Limitations" below).
-
----
-
-## Security Architecture Summary
-
-For full detail, see the [README](./README.md). Short version, for anyone triaging a report:
-
-- **Encryption at rest, not hashing.** Private keys (X25519, ML-KEM-768, Ed25519, ML-DSA-87, and the default Bitcoin key) are never stored in plaintext. Each is encrypted with **AES-256-GCM**, using a key derived from the account passphrase via **Argon2id** (64 MB memory / 3 iterations / 4 parallel lanes).
-- **Argon2id implementation.** WASM-accelerated (`hash-wasm`) when available in the runtime, with an automatic fallback to a pure-JS implementation (`@noble/hashes`) if WASM is unavailable or fails at runtime. Output is bit-identical between the two, so this fallback never silently weakens the derived key.
-- **Legacy KDF (v1).** Older accounts encrypted with PBKDF2-SHA256 can still be unlocked for backward compatibility. New accounts, and any account whose passphrase is changed, are always encrypted under Argon2id (v2). If you're auditing an account, check `kdfVersion`/`isArgon2id` before assuming the stronger KDF is in use.
-- **Post-quantum posture.** ML-KEM-768 (FIPS-203) and ML-DSA-87 (FIPS-204) are included alongside their classical counterparts (X25519, Ed25519) on every new account. This is a defense-in-depth posture against future quantum attacks on the classical primitives, not a claim that the classical primitives are currently broken.
-- **No network calls during key generation or derivation.** Everything is computed locally, verifiable directly in source.
-- **One Ed25519 keypair, two roles.** The account's X25519 identity/encryption key is derived by converting the same Ed25519 keypair used for message signing (via `ed2curve`), not generated independently. This is an intentional design choice, not a bug — but it means the two roles are not cryptographically independent of each other, only domain-separated by the conversion.
-
----
-
-## Known Limitations & Honest Caveats
-
-We'd rather you read this here than discover it the hard way:
-
-- **JavaScript cannot guarantee memory is wiped.** `lock()` drops references to decrypted key material so it becomes eligible for garbage collection, but this library cannot force immediate, guaranteed erasure of that memory (no `mlock`-equivalent, no guaranteed zeroing). Treat `lock()` as "best-effort minimization of exposure window," not as a hard security boundary against, e.g., a memory-dumping attacker who is already running arbitrary code in the same process.
-- **`toMnemonicJSON()` is a plaintext export, not a safe-storage format.** Unlike `toJSON()`/`toString()` (which never contain raw key material), `toMnemonicJSON()` embeds the raw mnemonic words — and, if supplied, the passphrase — in plaintext. It exists as a transport convenience, not an at-rest format. Storing its output unencrypted is equivalent to storing the mnemonic itself unencrypted.
-- **`toDangerousJSON()` / `fromDangerousJSON()` skip encryption entirely by design.** No KDF, no AES-GCM — instant reconstruction of a fully unlocked key from raw bytes. This exists for one narrow, intentional use case: injecting a pre-unlocked signing key into a trusted server process from a secrets manager at boot. It is not intended for anything that touches a client, a database, a log, or the network. Misuse of this API is a design trade-off we've made deliberately, not a bug — but we're glad to hear feedback on it.
-- **Web3 (Bitcoin/Solana) support is explicitly experimental.** The `web3` namespace, its Bitcoin/Solana derivation paths, and related methods are marked `@experimental` throughout the codebase and may change without a major version bump. Bitcoin key derivation happens by default on every new account (BIP-32/84, domain-separated path); Solana key material is derived on demand from the Ed25519 signing key. If you're relying on either for production custody of real funds, review the derivation paths and threat model carefully — this code has had less scrutiny than the core identity/signing/encryption paths.
-- **This library has not undergone a public, independent third-party security audit as of this writing.** If that changes, this section will be updated with a link to the report. Until then, treat the cryptographic design as reviewed by the maintainers and the open-source community, not as formally audited.
-- **Passphrase strength is the caller's responsibility.** Argon2id makes brute-forcing a weak passphrase slower, not impossible. This library validates passphrase presence/format but cannot enforce entropy — choose (or require your users to choose) a strong, unique passphrase.
-- **A lost mnemonic is unrecoverable, by design.** There is no backdoor, master key, or recovery mechanism. This is the intended security model for a self-custodial identity library, but it means user error (losing the mnemonic) has the same practical outcome as a successful attack (permanent loss of access).
-
----
-
-## Coordinated Disclosure
-
-We follow standard coordinated disclosure practice: we ask for the opportunity to investigate and ship a fix before any details are made public, and we're happy to credit reporters (by name, handle, or anonymously — your choice) in release notes once a fix ships, unless you'd prefer not to be mentioned at all.
-
-Thank you for helping keep Majik Key and the Majikah ecosystem safe.
-
----
-
-**Contact:** [business@majikah.solutions](mailto:business@majikah.solutions)
+Only the latest published package release is expected to receive security updates. Keep the
+Tauri plugin, Rust client and this TypeScript facade on compatible releases.

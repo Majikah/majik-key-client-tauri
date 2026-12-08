@@ -11,8 +11,21 @@ const majik = await MajikKeyClientTauri.open({
 
 majik.getActiveAccount();                       // synchronous, from the read-model
 majik.on("active-account-change", ({ active }) => { /* ... */ });
-await majik.createAccount({ mnemonic, passphrase, label: "Main" });
+await majik.createAccount({
+  mnemonic,
+  passphrase,
+  label: "Main",
+  keys: ["pq:ml-kem-1024", "pq:ml-dsa-65"], // optional algorithms
+});
 await majik.unlockAccount(id, passphrase);
+
+// Public registry inventory and presence checks; no private bytes cross IPC.
+const keys = await majik.listAccountKeys(id);
+const supported = await majik.getSupportedKeyIds();
+
+// Encrypted portable account container. Export locks the source account.
+const encryptedMJKKEY = await majik.exportAccountMJKKEY(id);
+await majik.importAccountMJKKEY(encryptedMJKKEY);
 ```
 
 - Getters are synchronous (read-model refreshed after every mutation and every Rust event);

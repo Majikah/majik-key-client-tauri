@@ -2,6 +2,7 @@ import { MajikKeyClientError, isUnlockRequired } from "./errors.js";
 import { createTauriTransport, type Transport } from "./transport.js";
 import type {
   AccountStatus,
+  AddAccountKeysOptions,
   BackupAccountOptions,
   ClientEventEnvelope,
   ClientEventMap,
@@ -10,6 +11,10 @@ import type {
   CreatedAccount,
   HydrateReport,
   ImportedAccount,
+  KeyId,
+  KeyInfo,
+  MJKKEYBytes,
+  MajikContactMeta,
   MajikKeyJson,
   MigrationSummary,
   MnemonicLanguage,
@@ -320,6 +325,48 @@ export class MajikKeyClientTauri {
     return this.invoke<string>("export_account_mnemonic_backup", {
       id,
       mnemonic,
+    });
+  }
+
+  // ── Crypto-agile key registry ──────────────────────────────────────────────
+
+  /** Every algorithm ID that the current Rust core can create or enable. */
+  getSupportedKeyIds(): Promise<KeyId[]> {
+    return this.invoke<KeyId[]>("supported_key_ids");
+  }
+
+  /** Registry metadata and public keys only; never returns private key material. */
+  listAccountKeys(id: string): Promise<KeyInfo[]> {
+    return this.invoke<KeyInfo[]>("list_account_keys", { id });
+  }
+
+  hasAccountKey(id: string, keyId: KeyId): Promise<boolean> {
+    return this.invoke<boolean>("has_account_key", { id, keyId });
+  }
+
+  hasAccountKeys(id: string, keyIds: KeyId[]): Promise<boolean> {
+    return this.invoke<boolean>("has_account_keys", { id, keyIds });
+  }
+
+  /** Add algorithms using both the account mnemonic and passphrase as proofs. */
+  addAccountKeys(options: AddAccountKeysOptions): Promise<KeyId[]> {
+    return this.mutate<KeyId[]>("add_account_keys", {
+      args: compact({ ...options }),
+    });
+  }
+
+  /** Export the encrypted MJKKEY container. Rust locks and persists the account first. */
+  exportAccountMJKKEY(id: string): Promise<MJKKEYBytes> {
+    return this.mutate<MJKKEYBytes>("export_account_mjkkey", { id });
+  }
+
+  /** Import encrypted MJKKEY bytes. The resulting account remains locked. */
+  importAccountMJKKEY(
+    input: Uint8Array | readonly number[],
+    meta?: MajikContactMeta,
+  ): Promise<ImportedAccount> {
+    return this.mutate<ImportedAccount>("import_account_mjkkey", {
+      args: compact({ input: Array.from(input), meta }),
     });
   }
 
