@@ -14,6 +14,7 @@ import type {
   KeyId,
   KeyInfo,
   MJKKEYBytes,
+  MajikContactMeta,
   MajikKeyJson,
   MigrationSummary,
   MnemonicLanguage,
