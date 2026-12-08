@@ -26,6 +26,13 @@ const CANNED: Record<string, unknown> = {
   create_account: { id: "ID1", fingerprint: "ID1", backup: "BK" },
   export_account_mnemonic_backup: "BACKUP",
   keystore_export: [{ id: "ID1", fingerprint: "ID1", label: "", publicKey: "", salt: "", backup: "", timestamp: "" }],
+  supported_key_ids: ["classic:ed25519", "pq:ml-dsa-65"],
+  list_account_keys: [{ id: "pq:ml-dsa-65", family: "pq", purpose: "signature", kind: "stored", status: "stable", publicKeyBase64: "cHVi" }],
+  has_account_key: true,
+  has_account_keys: true,
+  add_account_keys: ["pq:ml-kem-1024", "pq:ml-dsa-65"],
+  export_account_mjkkey: [1, 2, 3],
+  import_account_mjkkey: { id: "ID2", fingerprint: "ID2" },
 };
 
 function subst(v: unknown, vars: Record<string, unknown>): unknown {
