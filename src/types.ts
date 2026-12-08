@@ -6,6 +6,23 @@
 export type MnemonicLanguage =
   | "en" | "fr" | "es" | "it" | "ja" | "ko" | "czech" | "pt" | "zh-cn" | "zh-tw";
 
+/** Canonical namespaced algorithm identifier, e.g. `pq:ml-dsa-87`. */
+export type KeyId = string;
+
+/** Non-secret registry metadata. Private key bytes are never returned over Tauri IPC. */
+export interface KeyInfo {
+  id: KeyId;
+  family: "classic" | "pq" | "web3";
+  purpose: "kem" | "key-agreement" | "signature" | "wallet";
+  kind: "stored" | "derived";
+  status: "stable" | "experimental" | "reserved" | "unsupported";
+  /** May be absent for derived views whose source material is locked. */
+  publicKeyBase64?: string;
+}
+
+/** MJKKEY is transferred as encrypted binary bytes over the JSON IPC bridge. */
+export type MJKKEYBytes = number[];
+
 export interface MajikContactMeta {
   label?: string;
   notes?: string;
@@ -120,6 +137,8 @@ export interface CreateAccountOptions {
   meta?: MajikContactMeta;
   /** Defaults to English. */
   language?: MnemonicLanguage;
+  /** Additional registry algorithms; the mandatory core account keys are always included. */
+  keys?: KeyId[];
 }
 
 export interface BackupAccountOptions {
@@ -129,6 +148,8 @@ export interface BackupAccountOptions {
   label?: string;
   meta?: MajikContactMeta;
   language?: MnemonicLanguage;
+  /** Additional registry algorithms; existing supported algorithms are preserved. */
+  keys?: KeyId[];
 }
 
 export interface ReplacePassphraseOptions {
@@ -137,6 +158,15 @@ export interface ReplacePassphraseOptions {
   newPassphrase: string;
   id: string;
   label?: string;
+  /** Additional registry algorithms; existing supported algorithms are preserved. */
+  keys?: KeyId[];
+}
+
+export interface AddAccountKeysOptions {
+  id: string;
+  keyIds: KeyId[];
+  mnemonic: string;
+  passphrase: string;
 }
 
 export interface UpdatePassphraseOptions {
